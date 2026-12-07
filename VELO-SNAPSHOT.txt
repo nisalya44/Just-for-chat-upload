@@ -1,0 +1,38 @@
+VELO PROJECT SNAPSHOT
+=====================
+
+Branch:
+feature/phase4-media-detection
+
+Latest commit:
+0850303 Phase 3B-8: Google authentication compatibility
+
+yt-dlp.exe SHA-256:
+622ED48023CAC1DAA52A3BF3A6AC38F03514DE214B5F0FA069389FD0F6D17E5C
+
+Working tree status:
+M package.json
+ M src/main/browser/TabManager.ts
+ M src/main/index.ts
+ M src/main/ipc/registerBrowserHandlers.ts
+ M src/preload/index.ts
+ M src/shared/browser.ts
+ M src/shared/ipc-channels.ts
+ M tsconfig.node.json
+?? phase3b6.patch
+?? phase3b7.patch
+?? resources/bin/yt-dlp.exe
+?? src/main/media/
+?? src/shared/media.ts
+?? tests/html5MediaDetector.test.ts
+?? tests/html5MediaInspection.test.ts
+?? tests/mediaDetectionCoordinator.test.ts
+
+Notes:
+- Source files and tests included.
+- Uncommitted changes included.
+- Untracked patch files included.
+- resources/bin/yt-dlp.exe included when present.
+- Git history excluded.
+- node_modules and generated build folders excluded.
+- Environment secrets and private keys excluded.
