@@ -1,0 +1,27 @@
+
+name: Package Statistics Source Files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package PDF and illustrations
+        run: |
+          zip -r statistics_source_bundle.zip \
+            ISC1102_Statistics_Final_Short_Note.pdf \
+            statistics_comic_images
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: statistics-source-bundle
+          path: statistics_source_bundle.zip
+          retention-days: 1
