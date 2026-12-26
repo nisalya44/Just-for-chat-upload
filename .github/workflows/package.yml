@@ -1,8 +1,20 @@
 
-name: Package Statistics Source Files
+name: Universal Repository File Access
 
 on:
   workflow_dispatch:
+    inputs:
+      paths:
+        description: "File/folder paths separated by commas. Use . for the entire repository."
+        required: true
+        default: "."
+        type: string
+
+      archive_name:
+        description: "Name of the downloadable artifact"
+        required: true
+        default: "repository-files"
+        type: string
 
 permissions:
   contents: read
@@ -10,18 +22,109 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
-      - name: Package PDF and illustrations
+      - name: Package requested files
+        id: package
+        env:
+          REQUESTED_PATHS: ${{ inputs.paths }}
+          REQUESTED_ARCHIVE_NAME: ${{ inputs.archive_name }}
         run: |
-          zip -r statistics_source_bundle.zip \
-            ISC1102_Statistics_Final_Short_Note.pdf \
-            statistics_comic_images
+          python - <<'PY'
+          import os
+          import re
+          import zipfile
+          from pathlib import Path, PurePosixPath
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+          root = Path.cwd().resolve()
+
+          raw_paths = os.environ["REQUESTED_PATHS"]
+          paths = [
+              x.strip()
+              for x in raw_paths.replace(",", "\n").splitlines()
+              if x.strip()
+          ]
+
+          if not paths:
+              raise SystemExit("No paths supplied.")
+
+          selected = set()
+
+          for item in paths:
+              relative = PurePosixPath(item.replace("\\", "/"))
+
+              if relative.is_absolute() or ".." in relative.parts:
+                  raise SystemExit(f"Unsafe path: {item}")
+
+              if ".git" in relative.parts:
+                  raise SystemExit("Git internals cannot be packaged.")
+
+              original = root.joinpath(*relative.parts)
+
+              if original.is_symlink():
+                  raise SystemExit(f"Symbolic links are not allowed: {item}")
+
+              target = original.resolve(strict=True)
+
+              if not target.is_relative_to(root):
+                  raise SystemExit(f"Path escapes repository: {item}")
+
+              if target.is_file():
+                  selected.add(target.relative_to(root))
+                  continue
+
+              if target.is_dir():
+                  for file in target.rglob("*"):
+                      if not file.is_file() or file.is_symlink():
+                          continue
+
+                      rel = file.relative_to(root)
+
+                      if ".git" in rel.parts:
+                          continue
+
+                      selected.add(rel)
+                  continue
+
+              raise SystemExit(f"Unsupported path: {item}")
+
+          if not selected:
+              raise SystemExit("No files found.")
+
+          archive_name = re.sub(
+              r"[^A-Za-z0-9._-]+",
+              "-",
+              os.environ["REQUESTED_ARCHIVE_NAME"]
+          ).strip(".-_") or "repository-files"
+
+          archive_path = Path("/tmp") / f"{archive_name}.zip"
+
+          with zipfile.ZipFile(
+              archive_path,
+              "w",
+              compression=zipfile.ZIP_DEFLATED
+          ) as archive:
+              for relative in sorted(selected):
+                  archive.write(
+                      root / relative,
+                      relative.as_posix()
+                  )
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"archive_path={archive_path}\n")
+              output.write(f"artifact_name={archive_name}\n")
+
+          print(f"Packaged {len(selected)} files.")
+          print(f"Archive: {archive_path}")
+          PY
+
+      - name: Upload downloadable artifact
+        uses: actions/upload-artifact@v7
         with:
-          name: statistics-source-bundle
-          path: statistics_source_bundle.zip
-          retention-days: 1
+          name: ${{ steps.package.outputs.artifact_name }}
+          path: ${{ steps.package.outputs.archive_path }}
+          if-no-files-found: error
+          retention-days: 3
