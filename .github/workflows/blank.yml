@@ -1,0 +1,88 @@
+
+name: Extract Statistics Comic Images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract comic images
+        run: |
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          from shutil import copyfileobj
+
+          archive = Path("ISC1102_Statistics_Comic_Stories_v3.zip")
+          output = Path("statistics_comic_images")
+
+          if not archive.is_file():
+              raise SystemExit(f"ZIP not found: {archive}")
+
+          if output.exists():
+              raise SystemExit("Output folder already exists. Stopping safely.")
+
+          output.mkdir()
+
+          allowed = {
+              ".png", ".jpg", ".jpeg", ".webp",
+              ".gif", ".bmp"
+          }
+
+          with ZipFile(archive) as zf:
+              for item in zf.infolist():
+                  if item.is_dir():
+                      continue
+
+                  relative = PurePosixPath(
+                      item.filename.replace("\\", "/")
+                  )
+
+                  if relative.is_absolute() or ".." in relative.parts:
+                      raise SystemExit("Unsafe ZIP path detected.")
+
+                  if relative.suffix.lower() not in allowed:
+                      continue
+
+                  destination = output.joinpath(*relative.parts)
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+
+                  with zf.open(item) as src, destination.open("wb") as dst:
+                      copyfileobj(src, dst)
+
+          images = [
+              p for p in output.rglob("*")
+              if p.is_file()
+          ]
+
+          if not images:
+              raise SystemExit("No images were found in the ZIP.")
+
+          print(f"Successfully extracted {len(images)} images.")
+
+          for image in images:
+              print(image)
+          PY
+
+      - name: Commit extracted images
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add statistics_comic_images
+
+          if git diff --cached --quiet; then
+            echo "No new images to commit."
+          else
+            git commit -m "Extract Statistics comic images"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
